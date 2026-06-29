@@ -1,0 +1,69 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = "postgresql://postgres:zIbBkqnrAruNHiDlrxXAJTmSGomQVCUG@reseau.proxy.rlwy.net:19817/railway"
+}
+
+model User {
+  id            String         @id @default(uuid())
+  name          String?
+  email         String?        @unique
+  password      String?        // Since we are using Credentials auth
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+  collaborations Collaborator[]
+}
+
+model Document {
+  id             String         @id @default(uuid())
+  title          String         @default("Untitled Document")
+  currentVersion Int            @default(0)
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+  collaborators  Collaborator[]
+  operations     DocumentOperation[]
+  versions       DocumentVersion[]
+}
+
+enum Role {
+  OWNER
+  EDITOR
+  VIEWER
+}
+
+model Collaborator {
+  id         String   @id @default(uuid())
+  documentId String
+  userId     String
+  role       Role     @default(VIEWER)
+  document   Document @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([documentId, userId])
+}
+
+model DocumentOperation {
+  id            String   @id // The operationId from client
+  documentId    String
+  clientId      String
+  version       Int      // The version it was applied against / resulted in
+  operationType String   // e.g., INSERT_TEXT, UPDATE_BLOCK
+  payload       String   // JSON payload of the change
+  timestamp     DateTime
+  document      Document @relation(fields: [documentId], references: [id], onDelete: Cascade)
+
+  @@unique([documentId, id])
+  @@index([documentId, timestamp, clientId]) // Important for deterministic sorting
+}
+
+model DocumentVersion {
+  id         String   @id @default(uuid())
+  documentId String
+  snapshot   String   // Full JSON snapshot of the document
+  createdBy  String   // userId of the creator
+  createdAt  DateTime @default(now())
+  document   Document @relation(fields: [documentId], references: [id], onDelete: Cascade)
+}
